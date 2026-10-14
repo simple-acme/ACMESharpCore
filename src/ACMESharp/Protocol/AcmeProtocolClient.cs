@@ -297,7 +297,7 @@ namespace ACMESharp.Protocol
                     OldKey = rsa.ExportJwk(),
                 };
                 var serialized = JsonSerializer.Serialize(req, AcmeJson.Insensitive.KeyChangeRequestRSJwk);
-                innerPayload = ComputeAcmeSigned(serialized, requUrl.ToString(), signer: newSigner, includePublicKey: true, excludeNonce: true);
+                innerPayload = ComputeAcmeSigned(serialized, requUrl.OriginalString, signer: newSigner, includePublicKey: true, excludeNonce: true);
             }
             else if (Signer is IJwsTool<ESJwk> ec)
             {
@@ -307,7 +307,7 @@ namespace ACMESharp.Protocol
                     OldKey = ec.ExportJwk(),
                 };
                 var serialized = JsonSerializer.Serialize(req, AcmeJson.Insensitive.KeyChangeRequestESJwk);
-                innerPayload = ComputeAcmeSigned(serialized, requUrl.ToString(), signer: newSigner, includePublicKey: true, excludeNonce: true);
+                innerPayload = ComputeAcmeSigned(serialized, requUrl.OriginalString, signer: newSigner, includePublicKey: true, excludeNonce: true);
             }
             else
             {
@@ -673,7 +673,7 @@ namespace ACMESharp.Protocol
 
             if (string.IsNullOrEmpty(message) && method == HttpMethod.Post)
             {
-                message = ComputeAcmeSigned("", uri.ToString());
+                message = ComputeAcmeSigned("", uri.OriginalString);
             } 
             if (message != null)
             {
