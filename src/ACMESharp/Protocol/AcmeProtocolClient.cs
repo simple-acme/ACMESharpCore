@@ -5,11 +5,13 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading.Tasks;
 using ACMESharp.Crypto;
 using ACMESharp.Crypto.JOSE;
+using ACMESharp.Crypto.JOSE.Impl;
 using ACMESharp.Protocol.Messages;
 using ACMESharp.Protocol.Resources;
 using static ACMESharp.Crypto.JOSE.Impl.ESJwsTool;
@@ -52,10 +54,20 @@ namespace ACMESharp.Protocol
         {
             get
             {
-                // We default to ES256 signer
-                var signer = new Crypto.JOSE.Impl.ESJwsTool();
-                signer.Init();
-                return signer;
+                // We default to an ES256 signer
+                try
+                {
+                    var signer = new ESJwsTool();
+                    signer.Init();
+                    return signer;
+                }
+                catch (CryptographicException)
+                {
+                    // If we fail to create an ES256 signer, we fall back to RS256
+                    var signer = new RSJwsTool();
+                    signer.Init();
+                    return signer;
+                }
             }
         }
 
@@ -285,7 +297,7 @@ namespace ACMESharp.Protocol
                     OldKey = rsa.ExportJwk(),
                 };
                 var serialized = JsonSerializer.Serialize(req, AcmeJson.Insensitive.KeyChangeRequestRSJwk);
-                innerPayload = ComputeAcmeSigned(serialized, requUrl.ToString(), signer: newSigner, includePublicKey: true, excludeNonce: true);
+                innerPayload = ComputeAcmeSigned(serialized, requUrl.OriginalString, signer: newSigner, includePublicKey: true, excludeNonce: true);
             }
             else if (Signer is IJwsTool<ESJwk> ec)
             {
@@ -295,7 +307,7 @@ namespace ACMESharp.Protocol
                     OldKey = ec.ExportJwk(),
                 };
                 var serialized = JsonSerializer.Serialize(req, AcmeJson.Insensitive.KeyChangeRequestESJwk);
-                innerPayload = ComputeAcmeSigned(serialized, requUrl.ToString(), signer: newSigner, includePublicKey: true, excludeNonce: true);
+                innerPayload = ComputeAcmeSigned(serialized, requUrl.OriginalString, signer: newSigner, includePublicKey: true, excludeNonce: true);
             }
             else
             {
@@ -436,6 +448,30 @@ namespace ACMESharp.Protocol
                 throw new Exception("Invalid response");
             }
             return typedResp.Value;
+        }
+
+        /// <summary>
+        /// Deactivates an existing Account with the target ACME CA.
+        /// </summary>
+        /// <remarks>
+        /// https://www.rfc-editor.org/info/rfc8555/#section-7.3.6
+        /// </remarks>
+        public async Task<AccountDetails> DeactivateAccountAsync()
+        {
+            if (Account == null)
+            {
+                throw new InvalidOperationException();
+            }
+            var typedResp = await SendAcmeAsync(
+                    Account.Value.Kid,
+                    responseType: AcmeJson.Insensitive.Account,
+                    requestType: AcmeJson.Insensitive.DeactivateAccountRequest,
+                    message: new DeactivateAccountRequest());
+            if (typedResp.Value == null)
+            {
+                throw new Exception("Invalid response");
+            }
+            return DecodeAccountResponse(typedResp, existing: Account);
         }
 
         /// <summary>
@@ -637,7 +673,7 @@ namespace ACMESharp.Protocol
 
             if (string.IsNullOrEmpty(message) && method == HttpMethod.Post)
             {
-                message = ComputeAcmeSigned("", uri.ToString());
+                message = ComputeAcmeSigned("", uri.OriginalString);
             } 
             if (message != null)
             {
