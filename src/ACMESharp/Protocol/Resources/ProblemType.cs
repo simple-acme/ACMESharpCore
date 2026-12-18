@@ -34,5 +34,6 @@ namespace ACMESharp.Protocol.Resources
         UnsupportedContact,
         UnsupportedIdentifier,
         UserActionRequired,
+        OrderNotReady,
     }
 }
