@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using ACMESharp.Crypto;
 using ACMESharp.Crypto.JOSE;
 using ACMESharp.Protocol;
@@ -10,8 +12,18 @@ using ACMESharp.Protocol.Resources;
 
 namespace ACMESharp.Authorizations
 {
-    public class AuthorizationDecoder
+    public partial class AuthorizationDecoder
     {
+        /// <summary>
+        /// Test if a value is a well-formed ACME challenge token. RFC 8555 section 8
+        /// restricts tokens to the base64url alphabet.
+        /// </summary>
+        /// <param name="value"></param>
+        /// <returns></returns>
+        public static bool IsAcmeToken(string value) => AcmeTokenRegex().IsMatch(value);
+
+        [GeneratedRegex(@"^[A-Za-z0-9_-]+\z")]
+        private static partial Regex AcmeTokenRegex();
 
         /// <summary>
         /// </summary>
@@ -24,6 +36,10 @@ namespace ACMESharp.Authorizations
             if (challenge == default)
             {
                 throw new InvalidOperationException($"Challenge type [{challengeType}] not found for given Authorization");
+            }
+            if (challenge.Token != null && !IsAcmeToken(challenge.Token))
+            {
+                throw new InvalidOperationException($"The ACME server provided an invalid token for the {challengeType} challenge");
             }
             return challengeType switch
             {
