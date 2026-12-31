@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -105,37 +104,29 @@ namespace ACMESharp.Protocol
         /// Convenience routine to retrieve the raw bytes of the Terms of Service
         /// endpoint defined in an ACME Resource Directory meta details.
         /// </summary>
-        /// <returns>Returns a tuple containing the content type, the filename as best
-        ///         can be determined by the response headers or the request URL, and
-        ///         the raw content bytes; typically this might resolve to a PDF file</returns>
-        public async Task<(MediaTypeHeaderValue? contentType, string? filename, byte[]? content)> GetTermsOfServiceAsync()
+        /// <returns>The document, or null when the server doesn't have any terms</returns>
+        public async Task<TermsOfService?> GetTermsOfServiceAsync()
         {
             var tosUrl = Directory?.Meta?.TermsOfService;
             if (tosUrl == null)
             {
-                return (null, null, null);
+                return null;
             }
 
             try
             {
-                using var resp = await _http.GetAsync(tosUrl);
-                var filename = resp.Content?.Headers?.ContentDisposition?.FileName;
-                if (string.IsNullOrEmpty(filename))
+                if (_http.BaseAddress == null)
                 {
-                    filename = new Uri(tosUrl).AbsolutePath;
+                    throw new InvalidOperationException("http lacks BaseAddress");
                 }
-                if (resp.Content != null)
-                {
-                    return (
-                        resp.Content.Headers.ContentType,
-                        Path.GetFileName(filename),
-                        await resp.Content.ReadAsByteArrayAsync()
-                    );
-                }
-                else
-                {
-                    return (null, null, null);
-                }
+                var url = new Uri(_http.BaseAddress, tosUrl);
+                using var resp = await _http.GetAsync(url);
+                _ = resp.EnsureSuccessStatusCode();
+                return new TermsOfService(
+                    url,
+                    resp.Content.Headers.ContentDisposition?.FileName,
+                    resp.Content.Headers.ContentType?.MediaType,
+                    await resp.Content.ReadAsByteArrayAsync());
             }
             catch (Exception ex)
             {
