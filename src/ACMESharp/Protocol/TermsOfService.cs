@@ -24,6 +24,12 @@ namespace ACMESharp.Protocol
         public byte[] Content { get; } = content;
 
         /// <summary>
+        /// Web pages are saved as plain text, because opening them from the
+        /// local disk would run code provided by the server.
+        /// </summary>
+        public bool IsHtml { get; } = GetExtension(url, serverFileName, mediaType) == ".html";
+
+        /// <summary>
         /// Name that can be used to save the document. The server gets no say in
         /// this, except for the choice between a limited set of document types.
         /// Null when the type of document is not supported.
@@ -31,6 +37,18 @@ namespace ACMESharp.Protocol
         public string? FileName { get; } = GetFileName(url, serverFileName, mediaType);
 
         private static string? GetFileName(Uri url, string? serverFileName, string? mediaType)
+        {
+            var extension = GetExtension(url, serverFileName, mediaType);
+            if (extension == ".html")
+            {
+                extension = ".txt";
+            }
+            return extension == null ?
+                null :
+                $"terms-of-service-{DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}{extension}";
+        }
+
+        private static string? GetExtension(Uri url, string? serverFileName, string? mediaType)
         {
             if (string.IsNullOrEmpty(serverFileName))
             {
@@ -50,9 +68,7 @@ namespace ACMESharp.Protocol
                     _ => null
                 };
             }
-            return extension == null ?
-                null :
-                $"terms-of-service-{DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}{extension}";
+            return extension;
         }
     }
 }

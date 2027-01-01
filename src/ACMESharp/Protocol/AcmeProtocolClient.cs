@@ -115,12 +115,9 @@ namespace ACMESharp.Protocol
 
             try
             {
-                if (_http.BaseAddress == null)
-                {
-                    throw new InvalidOperationException("http lacks BaseAddress");
-                }
-                var url = new Uri(_http.BaseAddress, tosUrl);
+                var url = GetUri(tosUrl);
                 using var resp = await _http.GetAsync(url);
+                VerifyResponseUri(resp);
                 _ = resp.EnsureSuccessStatusCode();
                 return new TermsOfService(
                     url,
@@ -634,6 +631,30 @@ namespace ACMESharp.Protocol
         }
 
         /// <summary>
+        /// Addresses are provided by the server, so make
+        /// sure that they are acceptable before using them
+        /// </summary>
+        /// <param name="relativeUri">Address that may be relative to the ACME endpoint</param>
+        private Uri GetUri(string relativeUri)
+        {
+            var uri = new Uri(_http.BaseAddress!, relativeUri);
+            ServerUri.Verify(_http.BaseAddress!, uri);
+            return uri;
+        }
+
+        /// <summary>
+        /// Do not use responses obtained by following a redirect to an unacceptable address
+        /// </summary>
+        private void VerifyResponseUri(HttpResponseMessage response)
+        {
+            var uri = response.RequestMessage?.RequestUri;
+            if (uri?.IsAbsoluteUri == true)
+            {
+                ServerUri.Verify(_http.BaseAddress!, uri);
+            }
+        }
+
+        /// <summary>
         /// The workhorse routine for submitting HTTP requests using ACME protocol
         /// semantics and activating pre- and post-submission event hooks.
         /// </summary>
@@ -658,7 +679,7 @@ namespace ACMESharp.Protocol
             method ??= HttpMethod.Post;
             expectedStatuses ??= [HttpStatusCode.OK];
 
-            var uri = new Uri(_http.BaseAddress!, relativeUri);
+            var uri = GetUri(relativeUri);
             var requ = new HttpRequestMessage(method, uri);
             var skipNonce = method == HttpMethod.Get;
 
@@ -673,6 +694,7 @@ namespace ACMESharp.Protocol
             }
 
             var resp = await _http.SendAsync(requ);
+            VerifyResponseUri(resp);
             if (expectedStatuses.Length > 0 && !expectedStatuses.Contains(resp.StatusCode))
             {
                 // Since we're about to throw anyway, we process a nonce if it's
